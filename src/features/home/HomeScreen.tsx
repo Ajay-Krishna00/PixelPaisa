@@ -5,10 +5,13 @@ import { useUserId } from "@/features/auth/AuthProvider";
 import {
   categoryTotals,
   totalsFor,
+  useAllCategories,
   useCategoryMap,
   useMonthTransactions,
   useMonthlyTrend,
 } from "@/data/queries";
+import type { Local, Transaction } from "@/data/types";
+import { EditTransactionSheet } from "@/features/history/EditTransactionSheet";
 import { PixelPanel, PixelPanelHeader } from "@/components/PixelPanel";
 import { PixelBarChart, PixelStackedBar } from "@/components/PixelChart";
 import { PixelIcon, iconOrFallback } from "@/components/PixelIcon";
@@ -24,9 +27,11 @@ export function HomeScreen() {
   const userId = useUserId();
   const currentMonth = monthKey(new Date());
   const [month, setMonth] = useState(currentMonth);
+  const [editing, setEditing] = useState<Local<Transaction> | null>(null);
 
   const transactions = useMonthTransactions(userId, month);
   const categories = useCategoryMap(userId);
+  const categoryList = useAllCategories(userId);
   const trend = useMonthlyTrend(userId, month, 6);
 
   const totals = useMemo(() => totalsFor(transactions), [transactions]);
@@ -229,11 +234,18 @@ export function HomeScreen() {
                 key={t.id}
                 transaction={t}
                 category={t.category_id ? categories.get(t.category_id) : undefined}
+                onPress={() => setEditing(t)}
               />
             ))}
           </div>
         )}
       </PixelPanel>
+
+      <EditTransactionSheet
+        transaction={editing}
+        categories={categoryList}
+        onClose={() => setEditing(null)}
+      />
     </div>
   );
 }

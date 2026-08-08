@@ -1,10 +1,9 @@
 # PixelPaisa
 
-An offline-first expense, income and savings tracker. Installable PWA, neo-pixel UI,
-no backend server.
+An offline-first expense, income and savings tracker. Installable PWA, neo-pixel UI, no backend server.
 
-Shares its account system with **SafeBite** — same Supabase project, same
-`auth.users` table — so one login works across both apps.
+<!-- Shares its account system with **SafeBite** — same Supabase project, same
+`auth.users` table — so one login works across both apps. -->
 
 ```
 ┌──────────────────────────────┐
@@ -20,7 +19,7 @@ Shares its account system with **SafeBite** — same Supabase project, same
 ```
 
 ---
-
+<!-- 
 ## Setup
 
 ### 1. Create the database schema
@@ -41,7 +40,7 @@ Skip this and every request fails with:
 ```json
 {"code":"PGRST106","message":"Invalid schema: pixelpaisa",
  "hint":"Only the following schemas are exposed: public, graphql_public"}
-```
+``` -->
 
 ### 3. Environment
 
@@ -70,7 +69,7 @@ npm run dev
 | `npm run icons` | Regenerate PWA icons from the pixel map |
 
 ---
-
+<!-- 
 ## Accounts and SafeBite
 
 Both apps point at Supabase project `xjhrznkeiqdacovsyhrr`, so `auth.users` is shared.
@@ -82,7 +81,7 @@ Both apps point at Supabase project `xjhrznkeiqdacovsyhrr`, so `auth.users` is s
 
   Consequence: opening SafeBite with an account created here lands on SafeBite's
   onboarding screen, because it has no profile row yet. That was the intended
-  trade — PixelPaisa stays out of SafeBite's tables entirely.
+  trade — PixelPaisa stays out of SafeBite's tables entirely. -->
 
 ---
 
@@ -96,25 +95,19 @@ Dexie (IndexedDB) is the source of truth. **The UI never awaits the network.**
 ```
 
 - **Writes** commit to IndexedDB immediately and queue in an outbox.
-- **Push before pull**, always — pulling first could overwrite an unsynced local edit
-  with the server's older copy.
-- **Pull** is watermarked on `updated_at` and never overwrites a row still marked
-  dirty.
-- **Deletes are soft** (`deleted_at`), so they propagate to your other devices instead
-  of silently resurrecting on the next pull. Undo is just clearing the column.
+- **Push before pull**, always — pulling first could overwrite an unsynced local edit with the server's older copy.
+- **Pull** is watermarked on `updated_at` and never overwrites a row still marked dirty.
+- **Deletes are soft** (`deleted_at`), so they propagate to your other devices instead of silently resurrecting on the next pull. Undo is just clearing the column.
 - **Conflicts** resolve last-write-wins on `updated_at`.
 
-The sync badge in the header is always visible: `SYNCED` / `3 PENDING` / `OFFLINE` /
-`SYNC FAILED`. Tap it to force a sync.
+The sync badge in the header is always visible: `SYNCED` / `3 PENDING` / `OFFLINE` /`SYNC FAILED`. Tap it to force a sync.
 
 ### Recurring transactions
 
-There is no server, so no cron. Each rule carries `next_run_on`, and every app open
-generates whatever came due — including for months the app was never opened.
+There is no server, so no cron. Each rule carries `next_run_on`, and every app open generates whatever came due — including for months the app was never opened.
 
 Double-generation across devices is prevented three ways: a local check, a
-`unique (recurring_rule_id, occurred_on)` index in Postgres, and the sync engine
-treating the resulting `23505` as "another device got there first".
+`unique (recurring_rule_id, occurred_on)` index in Postgres, and the sync engine treating the resulting `23505` as "another device got there first".
 
 ---
 
@@ -129,8 +122,7 @@ Tracks FDs, RDs, SIPs, goals and plain savings pots.
 | Goal | `saved / target`, no interest modelled |
 
 Tenure is measured in **calendar months**, not `days / 365.2425` — see
-[`THINKING.md`](THINKING.md#the-bug-the-tests-found) for why that distinction is worth
-five rupees on a one-lakh deposit. The formulas are pinned by tests in
+[`THINKING.md`](THINKING.md#the-bug-the-tests-found) for why that distinction is worth five rupees on a one-lakh deposit. The formulas are pinned by tests in
 `src/lib/interest.test.ts`.
 
 ---
@@ -140,11 +132,9 @@ five rupees on a one-lakh deposit. The formulas are pinned by tests in
 Vite 7 · React 19 · TypeScript (strict) · Tailwind v4 · Dexie · Supabase JS ·
 framer-motion · vite-plugin-pwa · Vitest
 
-No state library — `useLiveQuery` over Dexie makes the local DB the store, and a sync
-that writes to IndexedDB re-renders the open screen with no cache invalidation.
+No state library — `useLiveQuery` over Dexie makes the local DB the store, and a sync that writes to IndexedDB re-renders the open screen with no cache invalidation.
 
-No chart library and no icon library. Both are hand-built on the pixel grid; smooth
-curves and 1.5px strokes fight a design made of hard 2px edges.
+No chart library and no icon library. Both are hand-built on the pixel grid; smooth curves and 1.5px strokes fight a design made of hard 2px edges.
 
 ```
 src/
@@ -161,11 +151,8 @@ scripts/generate-icons.mjs
 
 ## Deploy
 
-Static SPA — Vercel, Netlify or Cloudflare Pages. Build `npm run build`, publish `dist`,
-set the two `VITE_` env vars in the dashboard.
+Static SPA — Vercel, Netlify or Cloudflare Pages. Build `npm run build`, publish `dist`, set the two `VITE_` env vars in the dashboard.
 
-Needs a SPA rewrite (all paths → `/index.html`). Vercel and Netlify infer this from a
-Vite project; if not, add `vercel.json` with a catch-all rewrite.
+Needs a SPA rewrite (all paths → `/index.html`). Vercel and Netlify infer this from a Vite project; if not, add `vercel.json` with a catch-all rewrite.
 
-Must be served over **HTTPS** or the service worker will not register and the app will
-not be installable. `localhost` is exempt.
+Must be served over **HTTPS** or the service worker will not register and the app will not be installable. `localhost` is exempt.

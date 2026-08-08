@@ -30,9 +30,7 @@ alter default privileges in schema pixelpaisa
 -- Shared trigger: keep updated_at honest.
 --
 -- updated_at is the pull-sync watermark — the client asks for
--- `where updated_at > last_synced_at`. If a client could set it, a device with
--- a skewed clock could write a future timestamp and permanently hide rows from
--- every other device. So the trigger overwrites whatever the client sent.
+-- `where updated_at > last_synced_at`. If a client could set it, a device with a skewed clock could write a future timestamp and permanently hide rows from every other device. So the trigger overwrites whatever the client sent.
 -- ---------------------------------------------------------------------------
 create or replace function pixelpaisa.set_updated_at()
 returns trigger

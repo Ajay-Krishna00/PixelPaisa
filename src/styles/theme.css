@@ -1,11 +1,15 @@
 @import "tailwindcss";
 
 /* Self-hosted, not the Google CDN — a CDN font request fails offline, and this
-   app has to look right with the network off. */
-@import "@fontsource/press-start-2p/400.css";
-@import "@fontsource/jetbrains-mono/400.css";
-@import "@fontsource/jetbrains-mono/500.css";
-@import "@fontsource/jetbrains-mono/700.css";
+   app has to look right with the network off.
+
+   Latin subsets only. The bare `400.css` entry points pull in Cyrillic, Greek,
+   Vietnamese and Latin-Ext in both woff and woff2, which added ~250 KB to the
+   service worker precache for glyphs this UI never renders. */
+@import "@fontsource/press-start-2p/latin-400.css";
+@import "@fontsource/jetbrains-mono/latin-400.css";
+@import "@fontsource/jetbrains-mono/latin-500.css";
+@import "@fontsource/jetbrains-mono/latin-700.css";
 
 /* ---------------------------------------------------------------------------
    Neo-pixel design tokens.

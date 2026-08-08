@@ -88,18 +88,60 @@ export function clampToMonthDay(d: Date, day: number): Date {
   return setDate(d, Math.min(day, getDaysInMonth(d)));
 }
 
-/** Whole months between two ISO dates (calendar months, not 30-day blocks). */
+/**
+ * Calendar months between two dates, ignoring day-of-month.
+ * 31 Jan -> 1 Feb counts as 1.
+ */
 export function monthsBetween(fromISO: string, toISO: string): number {
   return differenceInCalendarMonths(fromISODate(toISO), fromISODate(fromISO));
+}
+
+/**
+ * Months actually completed — the monthly anniversary must have been reached.
+ * 31 Jan -> 1 Feb counts as 0; 31 Jan -> 28 Feb counts as 1 (Feb has no 31st,
+ * so the anniversary clamps to the last day).
+ *
+ * This is the one to use for "how many RD instalments have been paid" and
+ * "how long has this deposit been running". `monthsBetween` would credit an
+ * instalment a day early.
+ */
+export function completedMonthsBetween(fromISO: string, toISO: string): number {
+  const from = fromISODate(fromISO);
+  const to = fromISODate(toISO);
+  if (to < from) return -completedMonthsBetween(toISO, fromISO);
+
+  let months = differenceInCalendarMonths(to, from);
+  while (months > 0 && addMonths(from, months) > to) months--;
+  return months;
 }
 
 export function daysBetween(fromISO: string, toISO: string): number {
   return differenceInCalendarDays(fromISODate(toISO), fromISODate(fromISO));
 }
 
-/** Fractional years between two dates, using 365.2425 days per year. */
+/**
+ * Fractional years, measured in whole calendar months plus a day remainder.
+ *
+ * NOT days / 365.2425. That average-Gregorian-year approach makes
+ * 2026-01-01 -> 2027-01-01 come out as 0.99934 years, so a 1-year quarterly FD
+ * compounds 3.997 times instead of 4 and matures ~5 rupees light on a 1 lakh
+ * deposit. Anchoring to calendar months makes whole-year and whole-month
+ * tenures exact, which is what a bank's own calculator does.
+ */
 export function yearsBetween(fromISO: string, toISO: string): number {
-  return daysBetween(fromISO, toISO) / 365.2425;
+  const from = fromISODate(fromISO);
+  const to = fromISODate(toISO);
+  if (to < from) return -yearsBetween(toISO, fromISO);
+
+  const months = completedMonthsBetween(fromISO, toISO);
+  const anchor = addMonths(from, months);
+  const nextAnchor = addMonths(from, months + 1);
+
+  const spanDays = differenceInCalendarDays(nextAnchor, anchor);
+  const extraDays = differenceInCalendarDays(to, anchor);
+  const fraction = spanDays > 0 ? extraDays / spanDays : 0;
+
+  return (months + fraction) / 12;
 }
 
 export { addDays, addMonths, addYears };

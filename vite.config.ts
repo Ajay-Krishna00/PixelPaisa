@@ -8,6 +8,22 @@ export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // Split the big, rarely-changing dependencies into their own chunks.
+        // Without this the app ships as one ~775 KB bundle that must be
+        // re-downloaded in full for a one-line change — and on a service
+        // worker that means re-precaching all of it on every deploy.
+        manualChunks: {
+          react: ["react", "react-dom", "react-router-dom"],
+          supabase: ["@supabase/supabase-js"],
+          motion: ["framer-motion"],
+          db: ["dexie", "dexie-react-hooks"],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -63,5 +79,13 @@ export default defineConfig({
   test: {
     globals: true,
     environment: "node",
+    setupFiles: ["./src/test/setup.ts"],
+    // Vitest deliberately does not load .env.local, and src/lib/supabase.ts
+    // throws at import time without these. The values are never dialled —
+    // every test runs against fake-indexeddb, offline.
+    env: {
+      VITE_SUPABASE_URL: "https://test.supabase.co",
+      VITE_SUPABASE_ANON_KEY: "test-anon-key",
+    },
   },
 });

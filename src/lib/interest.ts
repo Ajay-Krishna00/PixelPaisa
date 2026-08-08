@@ -1,6 +1,6 @@
 import type { Compounding, SavingsAccount } from "@/data/types";
 import { round2 } from "./money";
-import { monthsBetween, today, yearsBetween } from "./dates";
+import { completedMonthsBetween, daysBetween, today, yearsBetween } from "./dates";
 
 /**
  * Savings maturity math for the Indian instruments this app tracks.
@@ -80,7 +80,7 @@ export function recurringDepositValue(
  */
 export function currentValue(acc: SavingsAccount, asOf = today()): number {
   const elapsedYears = Math.max(0, yearsBetween(acc.start_date, asOf));
-  const elapsedMonths = Math.max(0, monthsBetween(acc.start_date, asOf));
+  const elapsedMonths = Math.max(0, completedMonthsBetween(acc.start_date, asOf));
 
   switch (acc.type) {
     case "fd":
@@ -125,7 +125,10 @@ export function maturityValue(acc: SavingsAccount): number | null {
   if (!acc.maturity_date) return null;
 
   const termYears = Math.max(0, yearsBetween(acc.start_date, acc.maturity_date));
-  const termMonths = Math.max(0, monthsBetween(acc.start_date, acc.maturity_date));
+  const termMonths = Math.max(
+    0,
+    completedMonthsBetween(acc.start_date, acc.maturity_date),
+  );
 
   switch (acc.type) {
     case "fd":
@@ -161,7 +164,7 @@ export function maturityValue(acc: SavingsAccount): number | null {
 
 /** Total actually paid in so far, ignoring interest. */
 export function investedSoFar(acc: SavingsAccount, contributed = 0, asOf = today()): number {
-  const elapsedMonths = Math.max(0, monthsBetween(acc.start_date, asOf));
+  const elapsedMonths = Math.max(0, completedMonthsBetween(acc.start_date, asOf));
   switch (acc.type) {
     case "fd":
       return round2(acc.principal);
@@ -216,15 +219,17 @@ export function accountSummary(
     const target = acc.target_amount ?? 0;
     progressPct = target > 0 ? Math.min(100, (current / target) * 100) : 0;
   } else if (acc.maturity_date) {
-    const total = Math.max(1, monthsBetween(acc.start_date, acc.maturity_date));
-    const done = Math.max(0, monthsBetween(acc.start_date, asOf));
+    const total = Math.max(1, completedMonthsBetween(acc.start_date, acc.maturity_date));
+    const done = Math.max(0, completedMonthsBetween(acc.start_date, asOf));
     progressPct = Math.min(100, (done / total) * 100);
   } else {
     progressPct = 0;
   }
 
+  // Real elapsed days, not a year-fraction converted back — the countdown on a
+  // savings card has to agree with a calendar.
   const daysToMaturity = acc.maturity_date
-    ? Math.max(0, Math.round(yearsBetween(asOf, acc.maturity_date) * 365.2425))
+    ? Math.max(0, daysBetween(asOf, acc.maturity_date))
     : null;
 
   return {

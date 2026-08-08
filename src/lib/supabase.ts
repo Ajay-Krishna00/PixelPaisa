@@ -24,10 +24,14 @@ if (!url || !anonKey) {
   );
 }
 
+// Guarded so this module can be imported outside a browser — the unit tests
+// import the data layer, which transitively imports this file.
+const storage = typeof window === "undefined" ? undefined : window.localStorage;
+
 export const supabase = createClient(url, anonKey, {
   db: { schema: "pixelpaisa" },
   auth: {
-    storage: window.localStorage,
+    storage,
     storageKey: "pixelpaisa.auth",
     autoRefreshToken: true,
     persistSession: true,

@@ -1,0 +1,170 @@
+@import "tailwindcss";
+
+/* Self-hosted, not the Google CDN — a CDN font request fails offline, and this
+   app has to look right with the network off. */
+@import "@fontsource/press-start-2p/400.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "@fontsource/jetbrains-mono/700.css";
+
+/* ---------------------------------------------------------------------------
+   Neo-pixel design tokens.
+
+   Rules the whole UI obeys:
+     - border-radius is always 0
+     - borders are always 2px and hard
+     - shadows are solid offsets, never blurred
+     - everything sits on a 4px grid
+   --------------------------------------------------------------------------- */
+@theme {
+  --color-base: #0b0b0f;
+  --color-surface: #14141c;
+  --color-surface-2: #1c1c27;
+  --color-line: #2a2a38;
+  --color-line-hi: #3d3d50;
+  --color-ink: #d6dce5;
+  --color-dim: #8590a3;
+  --color-dimmer: #5a6375;
+
+  --color-lime: #5bf08f;
+  --color-amber: #ffb000;
+  --color-red: #ff5b5b;
+  --color-cyan: #56b6ff;
+  --color-violet: #b48cff;
+  --color-pink: #ff7ac6;
+
+  --font-pixel: "Press Start 2P", ui-monospace, monospace;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Menlo, Consolas,
+    monospace;
+
+  --radius-none: 0px;
+}
+
+:root {
+  color-scheme: dark;
+  --pp-shadow: #000000;
+  /* Physical height of the bottom tab bar + the phone's home indicator. */
+  --pp-tabbar: calc(56px + env(safe-area-inset-bottom, 0px));
+}
+
+* {
+  border-radius: 0 !important;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background-color: var(--color-base);
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior-y: none;
+  /* No text selection on chrome elements — it reads as a native app, and stops
+     the iOS magnifier appearing when you long-press the keypad. */
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+img,
+canvas,
+svg.pixelated {
+  image-rendering: pixelated;
+}
+
+/* Hide scrollbars but keep scrolling — the pixel frame reads cleaner without
+   a native scrollbar cutting through the 2px borders. */
+.pp-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.pp-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* --------------------------------------------------------------------------
+   Utility classes used across components.
+   -------------------------------------------------------------------------- */
+@utility pp-shadow {
+  box-shadow: 4px 4px 0 var(--pp-shadow);
+}
+@utility pp-shadow-sm {
+  box-shadow: 2px 2px 0 var(--pp-shadow);
+}
+@utility pp-font-pixel {
+  font-family: var(--font-pixel);
+  letter-spacing: 0;
+  line-height: 1.6;
+}
+@utility pp-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--color-dim);
+}
+@utility pp-tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Focus ring: a hard 2px offset outline, no glow, no radius. */
+:focus-visible {
+  outline: 2px solid var(--color-lime);
+  outline-offset: 2px;
+}
+
+/* Kill the iOS tap highlight; PixelButton draws its own press state. */
+button,
+a,
+[role="button"] {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Remove the number-input spinners — the keypad is the only way in. */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+/* Scanline overlay, applied only to the app-shell root at very low opacity.
+   Enough to read as a screen, not enough to hurt legibility on an OLED phone. */
+.pp-scanlines::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0.05;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.6) 0 1px,
+    transparent 1px 3px
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+  .pp-scanlines::after {
+    display: none;
+  }
+}

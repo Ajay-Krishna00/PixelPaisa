@@ -4,6 +4,7 @@ import type {
   SelectHTMLAttributes,
   TextareaHTMLAttributes,
 } from "react";
+import { PixelIcon } from "@/components/PixelIcon";
 import { cn } from "@/lib/cn";
 
 const FIELD_BASE =
@@ -151,6 +152,57 @@ export function PixelToggle<T extends string>({
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** Pixel checkbox with label and optional hint. */
+export function PixelCheckbox({
+  id,
+  label,
+  hint,
+  checked,
+  onChange,
+  className,
+}: {
+  id?: string;
+  label: string;
+  hint?: ReactNode;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  className?: string;
+}) {
+  return (
+    <div
+      id={id}
+      role="checkbox"
+      aria-checked={checked}
+      tabIndex={0}
+      onClick={() => onChange(!checked)}
+      onKeyDown={(e) => {
+        if (e.key === " " || e.key === "Enter") {
+          e.preventDefault();
+          onChange(!checked);
+        }
+      }}
+      className={cn(
+        "flex cursor-pointer select-none items-start gap-3 border-2 border-line bg-surface-2 p-3 transition-colors active:bg-surface focus:border-lime focus:outline-none",
+        checked && "border-lime",
+        className,
+      )}
+    >
+      <div
+        className={cn(
+          "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center border-2",
+          checked ? "border-lime bg-lime text-base" : "border-line-hi bg-surface",
+        )}
+      >
+        {checked ? <PixelIcon name="check" size={10} /> : null}
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="font-mono text-[12px] font-bold text-ink">{label}</p>
+        {hint ? <p className="pp-label mt-0.5 text-[8px]">{hint}</p> : null}
+      </div>
     </div>
   );
 }

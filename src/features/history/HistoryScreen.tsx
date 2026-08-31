@@ -16,6 +16,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { EditTransactionSheet } from "./EditTransactionSheet";
 import { formatDayFull, formatMonthLong, monthKey, shiftMonth } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
+import { cleanNote } from "@/lib/notes";
 
 type KindFilter = "all" | "expense" | "income";
 
@@ -43,7 +44,7 @@ export function HistoryScreen() {
         ? (categoryMap.get(t.category_id)?.name ?? "")
         : "uncategorised";
       return (
-        (t.note ?? "").toLowerCase().includes(q) || name.toLowerCase().includes(q)
+        cleanNote(t.note).toLowerCase().includes(q) || name.toLowerCase().includes(q)
       );
     });
   }, [transactions, kindFilter, categoryFilter, search, categoryMap]);

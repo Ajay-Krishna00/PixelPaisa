@@ -6,6 +6,7 @@ import { PixelIcon } from "@/components/PixelIcon";
 import { useToast } from "@/components/PixelToast";
 import { deleteRow, restoreRow, updateRow } from "@/data/repo";
 import type { Category, Kind, Local, Transaction } from "@/data/types";
+import { cleanNote } from "@/lib/notes";
 import { formatAmount, parseAmount } from "@/lib/money";
 import { today } from "@/lib/dates";
 
@@ -32,7 +33,7 @@ export function EditTransactionSheet({
     setAmount(formatAmount(transaction.amount).replace(/,/g, ""));
     setCategoryId(transaction.category_id ?? "");
     setOccurredOn(transaction.occurred_on);
-    setNote(transaction.note ?? "");
+    setNote(cleanNote(transaction.note));
   }, [transaction]);
 
   const parsed = parseAmount(amount);

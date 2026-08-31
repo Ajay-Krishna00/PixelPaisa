@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { useToast } from "@/components/PixelToast";
 import { formatDayShort, today } from "@/lib/dates";
 import { formatMoney, parseAmount } from "@/lib/money";
+import { cleanNote } from "@/lib/notes";
 import { cn } from "@/lib/cn";
 
 export function RecurringScreen() {
@@ -42,7 +43,7 @@ export function RecurringScreen() {
       setKind(editing.kind);
       setAmount(String(editing.amount));
       setCategoryId(editing.category_id ?? "");
-      setNote(editing.note ?? "");
+      setNote(cleanNote(editing.note));
       setFrequency(editing.frequency);
       setDayOfMonth(String(editing.day_of_month ?? 1));
       setDayOfWeek(String(editing.day_of_week ?? 1));
@@ -66,11 +67,21 @@ export function RecurringScreen() {
   async function save() {
     if (parsed <= 0) return;
 
+    const tagMatch = editing?.note?.match(/\[savings:[^\]]+\]/);
+    const trimmed = note.trim();
+    const finalNote = trimmed
+      ? tagMatch
+        ? `${trimmed} ${tagMatch[0]}`
+        : trimmed
+      : tagMatch
+        ? tagMatch[0]
+        : null;
+
     const values = {
       category_id: categoryId || null,
       kind,
       amount: parsed,
-      note: note.trim() || null,
+      note: finalNote,
       frequency,
       day_of_month: frequency === "weekly" ? null : Number(dayOfMonth) || 1,
       day_of_week: frequency === "weekly" ? Number(dayOfWeek) : null,
@@ -180,7 +191,7 @@ export function RecurringScreen() {
               <div className={cn("px-4 py-3 pl-5", !rule.is_active && "opacity-50")}>
                 <div className="flex items-baseline justify-between gap-3">
                   <span className="min-w-0 truncate font-mono text-[13px]">
-                    {rule.note?.trim() || category?.name || "Uncategorised"}
+                    {cleanNote(rule.note) || category?.name || "Uncategorised"}
                   </span>
                   <span
                     className={cn(

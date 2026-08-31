@@ -1,13 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { PixelSheet } from "@/components/PixelSheet";
 import { PixelButton } from "@/components/PixelButton";
-import { PixelInput, PixelSelect } from "@/components/PixelField";
+import { PixelCheckbox, PixelInput, PixelSelect } from "@/components/PixelField";
 import { PixelIcon } from "@/components/PixelIcon";
 import { useToast } from "@/components/PixelToast";
+import { db } from "@/data/db";
+import { useCategories } from "@/data/queries";
 import { deleteRow, insertRow, updateRow } from "@/data/repo";
+import { materialiseRecurring } from "@/data/recurring";
 import type { Compounding, Local, SavingsAccount, SavingsType } from "@/data/types";
+import { isLinkedToSavings, savingsRuleTag } from "@/lib/notes";
 import { parseAmount } from "@/lib/money";
-import { today } from "@/lib/dates";
+import { fromISODate, today } from "@/lib/dates";
 
 /**
  * Create / edit a savings instrument.
@@ -44,6 +48,12 @@ export interface SavingsSheetProps {
 
 export function SavingsSheet({ open, account, userId, onClose }: SavingsSheetProps) {
   const toast = useToast();
+  const allCategories = useCategories(userId);
+
+  const expenseCategories = useMemo(
+    () => allCategories.filter((c) => c.kind === "expense"),
+    [allCategories],
+  );
 
   const [name, setName] = useState("");
   const [type, setType] = useState<SavingsType>("fd");
@@ -56,8 +66,19 @@ export function SavingsSheet({ open, account, userId, onClose }: SavingsSheetPro
   const [maturityDate, setMaturityDate] = useState("");
   const [target, setTarget] = useState("");
 
+  const [logInitialDeposit, setLogInitialDeposit] = useState(true);
+  const [autoLogRecurring, setAutoLogRecurring] = useState(true);
+  const [categoryId, setCategoryId] = useState("");
+
   useEffect(() => {
     if (!open) return;
+
+    const defaultCat = expenseCategories.find(
+      (c) =>
+        c.name.toLowerCase().includes("invest") ||
+        c.name.toLowerCase().includes("saving"),
+    );
+
     if (account) {
       setName(account.name);
       setType(account.type);
@@ -69,6 +90,29 @@ export function SavingsSheet({ open, account, userId, onClose }: SavingsSheetPro
       setStartDate(account.start_date);
       setMaturityDate(account.maturity_date ?? "");
       setTarget(account.target_amount != null ? String(account.target_amount) : "");
+      setLogInitialDeposit(false);
+
+      if (account.type === "rd" || account.type === "sip") {
+        db.recurring_rules
+          .where("user_id")
+          .equals(userId)
+          .toArray()
+          .then((rules) => {
+            const linked = rules.find(
+              (r) =>
+                r.deleted_at === null && isLinkedToSavings(r.note, account.id),
+            );
+            setAutoLogRecurring(!!linked && linked.is_active);
+            if (linked?.category_id) {
+              setCategoryId(linked.category_id);
+            } else {
+              setCategoryId(defaultCat?.id ?? (expenseCategories[0]?.id ?? ""));
+            }
+          });
+      } else {
+        setAutoLogRecurring(true);
+        setCategoryId(defaultCat?.id ?? (expenseCategories[0]?.id ?? ""));
+      }
     } else {
       setName("");
       setType("fd");
@@ -80,8 +124,11 @@ export function SavingsSheet({ open, account, userId, onClose }: SavingsSheetPro
       setStartDate(today());
       setMaturityDate("");
       setTarget("");
+      setLogInitialDeposit(true);
+      setAutoLogRecurring(true);
+      setCategoryId(defaultCat?.id ?? (expenseCategories[0]?.id ?? ""));
     }
-  }, [open, account]);
+  }, [open, account, userId, expenseCategories]);
 
   const isGoalLike = type === "goal" || type === "savings";
   const isRecurringType = type === "rd" || type === "sip";
@@ -90,12 +137,15 @@ export function SavingsSheet({ open, account, userId, onClose }: SavingsSheetPro
   async function save() {
     if (!canSave) return;
 
+    const parsedPrincipal = parseAmount(principal);
+    const parsedMonthly = parseAmount(monthly);
+
     const values = {
       name: name.trim(),
       type,
       institution: institution.trim() || null,
-      principal: parseAmount(principal),
-      monthly_contribution: isRecurringType ? parseAmount(monthly) : 0,
+      principal: parsedPrincipal,
+      monthly_contribution: isRecurringType ? parsedMonthly : 0,
       interest_rate: isGoalLike ? 0 : Number.parseFloat(rate) || 0,
       compounding,
       start_date: startDate,
@@ -104,8 +154,83 @@ export function SavingsSheet({ open, account, userId, onClose }: SavingsSheetPro
       is_active: account?.is_active ?? true,
     };
 
-    if (account) await updateRow("savings_accounts", account.id, values);
-    else await insertRow("savings_accounts", userId, values);
+    let accountId: string;
+    if (account) {
+      accountId = account.id;
+      await updateRow("savings_accounts", account.id, values);
+    } else {
+      accountId = await insertRow("savings_accounts", userId, values);
+    }
+
+    // 1. Initial Deposit Logging (for new accounts with principal > 0)
+    if (!account && parsedPrincipal > 0 && logInitialDeposit) {
+      await insertRow("transactions", userId, {
+        category_id: categoryId || null,
+        kind: "expense",
+        amount: parsedPrincipal,
+        note: `${TYPE_LABEL[type]}: ${name.trim()}`,
+        occurred_on: startDate || today(),
+        recurring_rule_id: null,
+      });
+    }
+
+    // 2. RD / SIP Recurring Rule Management
+    if (isRecurringType) {
+      const allRules = await db.recurring_rules
+        .where("user_id")
+        .equals(userId)
+        .toArray();
+      const linkedRule = allRules.find(
+        (r) => r.deleted_at === null && isLinkedToSavings(r.note, accountId),
+      );
+
+      if (autoLogRecurring && parsedMonthly > 0) {
+        const dayOfMonth = fromISODate(startDate || today()).getDate();
+        const tag = savingsRuleTag(accountId);
+        const noteText = `${TYPE_LABEL[type]} instalment: ${name.trim()} ${tag}`;
+
+        if (linkedRule) {
+          await updateRow("recurring_rules", linkedRule.id, {
+            amount: parsedMonthly,
+            day_of_month: Math.min(31, Math.max(1, dayOfMonth)),
+            start_date: startDate,
+            end_date: maturityDate || null,
+            note: noteText,
+            category_id: categoryId || null,
+            is_active: true,
+          });
+        } else {
+          await insertRow("recurring_rules", userId, {
+            category_id: categoryId || null,
+            kind: "expense",
+            amount: parsedMonthly,
+            note: noteText,
+            frequency: "monthly",
+            day_of_month: Math.min(31, Math.max(1, dayOfMonth)),
+            day_of_week: null,
+            start_date: startDate,
+            end_date: maturityDate || null,
+            next_run_on: startDate,
+            is_active: true,
+          });
+        }
+        await materialiseRecurring(userId);
+      } else if (linkedRule) {
+        await deleteRow("recurring_rules", linkedRule.id);
+      }
+    } else if (account) {
+      // If type changed from recurring to non-recurring, remove any linked rule
+      const allRules = await db.recurring_rules
+        .where("user_id")
+        .equals(userId)
+        .toArray();
+      const linkedRule = allRules.find(
+        (r) => r.deleted_at === null && isLinkedToSavings(r.note, account.id),
+      );
+      if (linkedRule) {
+        await deleteRow("recurring_rules", linkedRule.id);
+      }
+    }
 
     toast.show(account ? "Updated." : "Account added.", { tone: "success" });
     onClose();
@@ -113,10 +238,42 @@ export function SavingsSheet({ open, account, userId, onClose }: SavingsSheetPro
 
   async function remove() {
     if (!account) return;
+
+    // Delete linked recurring rules
+    const allRules = await db.recurring_rules
+      .where("user_id")
+      .equals(userId)
+      .toArray();
+    const linkedRules = allRules.filter(
+      (r) => r.deleted_at === null && isLinkedToSavings(r.note, account.id),
+    );
+    for (const r of linkedRules) {
+      await deleteRow("recurring_rules", r.id);
+    }
+
+    // Delete contributions for this account
+    const contributions = await db.savings_contributions
+      .where("savings_account_id")
+      .equals(account.id)
+      .toArray();
+    for (const c of contributions) {
+      if (c.deleted_at === null) {
+        await deleteRow("savings_contributions", c.id);
+      }
+    }
+
+    // Delete savings account
     await deleteRow("savings_accounts", account.id);
     toast.show("Removed.", { tone: "info" });
     onClose();
   }
+
+  const showInitialDepositOption =
+    !account && (!isRecurringType || parseAmount(principal) > 0);
+  const showCategoryOption =
+    expenseCategories.length > 0 &&
+    ((showInitialDepositOption && logInitialDeposit && parseAmount(principal) > 0) ||
+      (isRecurringType && autoLogRecurring && parseAmount(monthly) > 0));
 
   return (
     <PixelSheet
@@ -245,9 +402,50 @@ export function SavingsSheet({ open, account, userId, onClose }: SavingsSheetPro
           value={maturityDate}
           onChange={(e) => setMaturityDate(e.target.value)}
         />
+
+        {showInitialDepositOption && parseAmount(principal) > 0 ? (
+          <PixelCheckbox
+            id="sv-log-initial"
+            label="Record deposit in Log & Home"
+            hint="Add an expense transaction for the initial principal"
+            checked={logInitialDeposit}
+            onChange={setLogInitialDeposit}
+          />
+        ) : null}
+
+        {isRecurringType ? (
+          <PixelCheckbox
+            id="sv-auto-recurring"
+            label="Auto-log monthly instalment in Log & Home"
+            hint={
+              maturityDate
+                ? "Generates monthly transactions until the maturity date"
+                : "Generates monthly transactions automatically"
+            }
+            checked={autoLogRecurring}
+            onChange={setAutoLogRecurring}
+          />
+        ) : null}
+
+        {showCategoryOption ? (
+          <PixelSelect
+            id="sv-category"
+            label="Transaction Category"
+            value={categoryId}
+            onChange={(e) => setCategoryId(e.target.value)}
+          >
+            <option value="">Uncategorised</option>
+            {expenseCategories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </PixelSelect>
+        ) : null}
       </div>
     </PixelSheet>
   );
 }
 
 export { TYPE_LABEL };
+

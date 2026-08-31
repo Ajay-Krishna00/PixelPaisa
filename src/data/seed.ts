@@ -26,6 +26,7 @@ export const DEFAULT_CATEGORIES: SeedCategory[] = [
   { name: "Shopping", kind: "expense", icon: "shopping", color: "#5BF08F" },
   { name: "Health", kind: "expense", icon: "health", color: "#FF5B5B" },
   { name: "Fun", kind: "expense", icon: "fun", color: "#FFD479" },
+  { name: "Investments", kind: "expense", icon: "bank", color: "#60A5FA" },
   { name: "Other", kind: "expense", icon: "tag", color: "#8590A3" },
   { name: "Salary", kind: "income", icon: "wallet", color: "#5BF08F" },
   { name: "Freelance", kind: "income", icon: "briefcase", color: "#56B6FF" },

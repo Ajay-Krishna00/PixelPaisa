@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 import { useUserId } from "@/features/auth/AuthProvider";
-import { useContributionTotals, useSavingsAccounts } from "@/data/queries";
+import { useCategories, useContributionTotals, useSavingsAccounts } from "@/data/queries";
 import type { Local, SavingsAccount } from "@/data/types";
 import { PixelPanel, PixelPanelHeader } from "@/components/PixelPanel";
 import { PixelButton, PixelIconButton } from "@/components/PixelButton";
 import { PixelMeter } from "@/components/PixelChart";
 import { PixelIcon } from "@/components/PixelIcon";
 import { PixelSheet } from "@/components/PixelSheet";
-import { PixelInput } from "@/components/PixelField";
+import { PixelCheckbox, PixelInput, PixelSelect } from "@/components/PixelField";
 import { EmptyState } from "@/components/EmptyState";
 import { useToast } from "@/components/PixelToast";
 import { insertRow } from "@/data/repo";
@@ -31,11 +31,19 @@ export function SavingsScreen() {
 
   const accounts = useSavingsAccounts(userId);
   const contributions = useContributionTotals(userId);
+  const allCategories = useCategories(userId);
+
+  const expenseCategories = useMemo(
+    () => allCategories.filter((c) => c.kind === "expense"),
+    [allCategories],
+  );
 
   const [editing, setEditing] = useState<Local<SavingsAccount> | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [contributeTo, setContributeTo] = useState<Local<SavingsAccount> | null>(null);
   const [contributionAmount, setContributionAmount] = useState("");
+  const [logAsTransaction, setLogAsTransaction] = useState(true);
+  const [contributionCategoryId, setContributionCategoryId] = useState("");
 
   const summaries = useMemo(
     () =>
@@ -60,6 +68,20 @@ export function SavingsScreen() {
     };
   }, [summaries]);
 
+  function openContribution(account: Local<SavingsAccount>) {
+    setContributeTo(account);
+    setContributionAmount(
+      account.monthly_contribution ? String(account.monthly_contribution) : "",
+    );
+    setLogAsTransaction(true);
+    const defaultCat = expenseCategories.find(
+      (c) =>
+        c.name.toLowerCase().includes("invest") ||
+        c.name.toLowerCase().includes("saving"),
+    );
+    setContributionCategoryId(defaultCat?.id ?? (expenseCategories[0]?.id ?? ""));
+  }
+
   async function saveContribution() {
     if (!contributeTo) return;
     const amount = parseAmount(contributionAmount);
@@ -71,7 +93,24 @@ export function SavingsScreen() {
       contributed_on: today(),
       note: null,
     });
-    toast.show("Contribution logged.", { tone: "success" });
+
+    if (logAsTransaction) {
+      await insertRow("transactions", userId, {
+        category_id: contributionCategoryId || null,
+        kind: "expense",
+        amount,
+        note: `Goal contribution: ${contributeTo.name}`,
+        occurred_on: today(),
+        recurring_rule_id: null,
+      });
+    }
+
+    toast.show(
+      logAsTransaction
+        ? "Contribution & transaction logged."
+        : "Contribution logged.",
+      { tone: "success" },
+    );
     setContributeTo(null);
     setContributionAmount("");
   }
@@ -131,19 +170,14 @@ export function SavingsScreen() {
               <PixelPanelHeader
                 right={
                   <div className="flex gap-1.5">
-                    <PixelIconButton
-                      aria-label="Log contribution"
-                      onClick={() => {
-                        setContributeTo(account);
-                        setContributionAmount(
-                          account.monthly_contribution
-                            ? String(account.monthly_contribution)
-                            : "",
-                        );
-                      }}
-                    >
-                      <PixelIcon name="plus" size={10} />
-                    </PixelIconButton>
+                    {isGoalLike ? (
+                      <PixelIconButton
+                        aria-label="Log contribution"
+                        onClick={() => openContribution(account)}
+                      >
+                        <PixelIcon name="plus" size={10} />
+                      </PixelIconButton>
+                    ) : null}
                     <PixelIconButton
                       aria-label="Edit"
                       onClick={() => {
@@ -255,6 +289,30 @@ export function SavingsScreen() {
             onChange={(e) => setContributionAmount(e.target.value)}
             autoFocus
           />
+
+          <PixelCheckbox
+            id="log-as-transaction"
+            label="Record in Log & Home"
+            hint="Add an expense transaction to your monthly cashflow"
+            checked={logAsTransaction}
+            onChange={setLogAsTransaction}
+          />
+
+          {logAsTransaction && expenseCategories.length > 0 ? (
+            <PixelSelect
+              id="contribution-cat"
+              label="Category"
+              value={contributionCategoryId}
+              onChange={(e) => setContributionCategoryId(e.target.value)}
+            >
+              <option value="">Uncategorised</option>
+              {expenseCategories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </PixelSelect>
+          ) : null}
         </div>
       </PixelSheet>
     </div>

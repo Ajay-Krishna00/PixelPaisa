@@ -2,6 +2,7 @@ import type { Category, Local, Transaction } from "@/data/types";
 import { PixelIcon, iconOrFallback } from "./PixelIcon";
 import { formatMoney } from "@/lib/money";
 import { formatRelativeDay } from "@/lib/dates";
+import { cleanNote } from "@/lib/notes";
 import { cn } from "@/lib/cn";
 
 /**
@@ -22,6 +23,7 @@ export function TransactionRow({
 }) {
   const isIncome = transaction.kind === "income";
   const color = category?.color ?? "#8590A3";
+  const note = cleanNote(transaction.note);
 
   return (
     <button
@@ -41,8 +43,8 @@ export function TransactionRow({
           {category?.name ?? "Uncategorised"}
         </span>
         <span className="block truncate font-mono text-[11px] text-dimmer">
-          {transaction.note?.trim()
-            ? transaction.note
+          {note
+            ? note
             : showDate
               ? formatRelativeDay(transaction.occurred_on)
               : "—"}
@@ -60,7 +62,7 @@ export function TransactionRow({
           {isIncome ? "+" : "−"}
           {formatMoney(transaction.amount)}
         </span>
-        {showDate && transaction.note?.trim() ? (
+        {showDate && note ? (
           <span className="pp-label text-[8px]">
             {formatRelativeDay(transaction.occurred_on)}
           </span>
